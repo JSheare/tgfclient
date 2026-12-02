@@ -50,7 +50,7 @@ class Measurements:
 
         return [], []
 
-    def write(self) -> None:
+    def _write(self) -> None:
         """Writes the measurements to a file."""
         raw_measurements = dict()
         raw_measurements['measured_rates'] = self.measured_rates
@@ -67,16 +67,18 @@ class Measurements:
     def add_measurement(self, measured_rate: float) -> None:
         self.measured_rates.append(measured_rate)
         self.timestamps.append(datetime.datetime.now(datetime.UTC))
+        self._write()
 
     def remove_measurement(self) -> None:
         self.measured_rates.pop(0)
         self.timestamps.pop(0)
+        self._write()
 
 
 class TransferRecord:
     """A helper class that keeps track of days transferred for the application."""
     def __init__(self) -> None:
-        self._days_transferred = set()
+        self._days_transferred = self._read()
 
     def __contains__(self, day: str) -> bool:
         """Returns True if the given day is present in the record, and False otherwise."""
@@ -91,7 +93,7 @@ class TransferRecord:
 
         return set()
 
-    def write(self) -> None:
+    def _write(self) -> None:
         """Writes the transfer record to a file."""
         path = pathlib.Path(params.DATA_PATH)
         if not path.is_dir():
@@ -102,10 +104,12 @@ class TransferRecord:
     def add(self, day: str) -> None:
         """Adds the given day to the transfer record."""
         self._days_transferred.add(day)
+        self._write()
 
     def update(self, all_days: Set[str]) -> None:
         """Updates the record to only include days present in both the current record and the given all days set."""
         self._days_transferred = all_days.intersection(self._days_transferred)
+        self._write()
 
 
 @dataclass
@@ -347,8 +351,8 @@ class Client:
         new_days = dict()
         all_days = set()
         # Getting a list of all day the day directories that currently exist
-        day_dirs = [str(d) for d in
-                    pathlib.Path(self._config.instrument_data_directory).rglob('[0-9][0-9][0-9][0-9][0-9][0-9]')]
+        day_dirs = [str(d) for d in pathlib.Path(
+            self._config.instrument_data_directory).rglob('[0-9][0-9][0-9][0-9][0-9][0-9]')]
 
         # Checking each day directory
         for day_dir in day_dirs:
@@ -367,7 +371,6 @@ class Client:
 
         # Updating days transferred to include only existing days
         self._transfer_record.update(all_days)
-        self._transfer_record.write()
 
         # Removing the current day from the list, since it isn't over
         today = datetime.datetime.now().strftime('%y%m%d')
@@ -597,7 +600,6 @@ class Client:
                     self._logger.debug(f'{day} was already transferred. Removing from transfer list.')
                     new_days.pop(day)
                     self._transfer_record.add(day)
-                    self._transfer_record.write()
 
     def _transfer_day(self, sftp: paramiko.SFTPClient, end_time: datetime.datetime, day: Day,
                       remote_path: str) -> float:
@@ -642,7 +644,6 @@ class Client:
 
             # Recording the day as transferred
             self._transfer_record.add(day.day)
-            self._transfer_record.write()
 
         self._logger.info(f'Successfully transferred {files_transferred}/{len(files)} files.')
         return total_bytes
@@ -689,8 +690,6 @@ class Client:
             self._measurements.add_measurement(transfer_rate)
             while len(self._measurements) > params.MAX_MEASUREMENTS:
                 self._measurements.remove_measurement()
-
-            self._measurements.write()
 
 
     def main(self) -> None:
