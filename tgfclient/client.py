@@ -594,6 +594,7 @@ class Client:
 
         overlap = set(new_days).intersection(remote_days)
         if len(overlap) > 0:
+            self._logger.info('Updating transfer record.')
             for day in overlap:
                 # Removing days that have already been transferred
                 if self._is_already_transferred(sftp, remote_days[day]):
